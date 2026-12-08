@@ -8,18 +8,18 @@ curl -fsSL https://raw.githubusercontent.com/lensws/opendoist/main/install/insta
 
 Если вы уже root, замените `sudo bash` на `bash`. Мастер спросит домен и пароль (от 12 символов, ввод скрыт). Пароль не печатается и не передаётся в аргументах команд. Пустой домен означает доступ только через localhost или SSH-туннель.
 
-Установщик и приложение по умолчанию берутся из **main**. Для тестовой версии:
+Установщик берётся из **main**, приложение — из последнего стабильного **GitHub Release**. До первого выпуска используется main. Для тестовой версии:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/lensws/opendoist/main/install/install.sh | sudo bash -s -- --ref beta
 ```
 
-Вместо `beta` можно передать полный SHA. Установщик не меняет ветку main и не настраивает GitHub Actions нового сервера.
+Вместо `beta` можно передать `main`, тег `vX.Y.Z` или полный SHA. Установщик не меняет ветку main и не настраивает GitHub Actions нового сервера.
 
 ## Требования
 
-- На Ubuntu/Debian устанавливаются недостающие Git, curl, сертификаты, iproute2 и Docker Engine с Compose из официального Docker apt-репозитория. Нужны поддерживаемый Docker выпуск ОС и systemd. Уже установленный Docker не заменяется; при отсутствии Compose установите его плагин самостоятельно. Конфликтующие пакеты автоматически не удаляются.
-- На других Linux заранее установите Docker Engine, Compose v2 с поддержкой `up --wait`, Git, curl, iproute2 и util-linux. Docker daemon должен работать.
+- На Ubuntu/Debian устанавливаются недостающие Git, curl, Python 3, сертификаты, iproute2 и Docker Engine с Compose из официального Docker apt-репозитория. Нужны поддерживаемый Docker выпуск ОС и systemd. Уже установленный Docker не заменяется; при отсутствии Compose установите его плагин самостоятельно. Конфликтующие пакеты автоматически не удаляются.
+- На других Linux заранее установите Docker Engine, Compose v2 с поддержкой `up --wait`, Git, curl, Python 3, systemd, iproute2 и util-linux. Docker daemon должен работать.
 - Для HTTPS нужны A-запись домена на сервер, корректная AAAA при использовании IPv6 и свободные входящие TCP-порты 80/443. Откройте их в firewall и панели провайдера, сохранив SSH-доступ. DNS и firewall установщик не изменяет.
 - Если 80/443 уже заняты Nginx/Caddy, используйте `--local` и свой reverse proxy. Конфигурация `/etc/caddy` не заменяется.
 
@@ -33,6 +33,8 @@ curl -fsSL https://raw.githubusercontent.com/lensws/opendoist/main/install/insta
 ```
 
 `--dir` по умолчанию `/opt/opendoist` (абсолютный путь без пробелов и точек). `--port` — локальный порт приложения, по умолчанию 3000. `--domain` включает отдельный контейнер Caddy с HTTPS, `--local` отключает его. Без этих параметров мастер спросит домен.
+
+`--no-updater` отключает подключение сервиса для кнопки «Обновить» (подходит для систем без systemd). Для выбора stable всё равно нужен Python 3.
 
 Для запуска без терминала также передайте `--password-file /root/opendoist-password.txt`: пароль в одну строку, права файла 600. После установки исходный файл можно удалить.
 
@@ -50,6 +52,7 @@ sudo bash opendoist-install.sh
 - `source/` — исходники, закреплённые на конкретном SHA.
 - `.env` — пароль, адрес, порт и уникальное имя Compose-проекта; права 600.
 - `compose.yaml` — конфигурация контейнеров.
+- `updater.compose.yaml`, `updates/` и root-сервис systemd — обновление из приложения.
 - `Caddyfile` — конфигурация HTTPS, если указан домен.
 - `public-url` и `.opendoist-installer` — служебные файлы мастера.
 
@@ -83,7 +86,7 @@ docker compose logs --tail=50 caddy
 
 ## Обновление
 
-Повторный запуск мастера сохраняет прежний SHA. Для новой версии используйте [обновление до последнего main](https://github.com/lensws/opendoist/wiki/Updating): ручная команда, backup, откат и необязательный systemd-таймер.
+Повторный запуск мастера сохраняет прежний SHA. Для новой версии используйте [Настройки → Обновления](https://github.com/lensws/opendoist/wiki/Updating): кнопка установки стабильного выпуска, backup и проверка запуска.
 
 Наши порталы обновляются через [GitHub Actions](https://github.com/lensws/opendoist/wiki/Deployment). Установщик поверх них не запускайте.
 

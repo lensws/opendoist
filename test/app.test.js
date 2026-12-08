@@ -595,3 +595,14 @@ test('finish recurrence saves edits atomically, preserves due date and supports 
  const normal=(await app.request(`/api/tasks/${task.id}/complete`,{revision:restored.revision})).data.task;
  assert.equal(normal.completedAt,null);assert.notDeepEqual(normal.due,due);
 });
+
+test('update endpoints require login, reject cross-site mutations and never install without a host agent',async t=>{
+ let checks=0;
+ const app=await start(':memory:',{updateOptions:{version:'0.2.0',fetcher:async()=>{checks++;return {ok:true,status:200,text:async()=>JSON.stringify({tag_name:'v0.3.0'})};}}});t.after(()=>app.close());
+ assert.equal((await app.request('/api/updates')).response.status,401);
+ await app.login();assert.equal((await app.request('/api/updates')).data.current,'0.2.0');assert.equal(checks,0);
+ assert.equal((await app.request('/api/updates/check',{},'POST',{Origin:'https://evil.example'})).response.status,403);
+ assert.equal((await app.request('/api/updates/check',{})).data.latest.version,'0.3.0');
+ assert.equal((await app.request('/api/updates/install',{tag:'v0.3.0'})).response.status,409);
+ assert.equal((await app.request('/api/updates',{autoCheck:true},'PATCH')).data.autoCheck,true);
+});

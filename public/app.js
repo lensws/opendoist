@@ -1,3 +1,4 @@
+import { initUpdates } from './updates.js';
 import { categoryGroups } from './task-grouping.js';
 import { initSettingsNavigation } from './settings-navigation.js';
 import { initMobileNavigation } from './mobile-navigation.js';
@@ -75,6 +76,7 @@ async function load() {
   window.OpenDoistAppearance.apply(settings);
   try { localStorage.setItem('opendoist.settings', JSON.stringify(settings)); } catch { /* Storage is optional. */ }
   render();
+  updatesUI.refresh().catch(()=>{});
 }
 function overdue(task) { return task.due && !task.completedAt && (task.due.allDay ? task.due.date < today(task.due.timezone) : Date.parse(task.due.instant) < Date.now()); }
 function meta(task) {
@@ -284,6 +286,7 @@ async function saveEditedTask(event) {
 $('#edit-form').addEventListener('submit',saveEditedTask);
 $('#edit-finish-repeat-button').addEventListener('click',event=>{if($('#edit-form').reportValidity())saveEditedTask(event);});
 initSettingsNavigation();
+const updatesUI=initUpdates({api});
 document.querySelectorAll('[data-close]').forEach(el => el.addEventListener('click', () => document.getElementById(el.dataset.close).close()));
 function appearanceDraft() {
   return { theme: $('#settings-form input[name="theme"]:checked')?.value || 'system', accent: $('#accent-color').value, darkPalette:$('#dark-palette').value };

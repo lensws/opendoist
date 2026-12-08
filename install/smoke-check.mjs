@@ -11,4 +11,15 @@ if (process.argv[2] === 'create') {
   const response = await fetch(`${base}/api/tasks`,{headers}); assert.equal(response.status,200);
   assert.ok((await response.json()).tasks.some(t => t.title === 'Installer persistence check'));
 }
+// The host timer must become visible through the container's mailbox mount.
+let updates;
+for(let attempt=0;attempt<30;attempt++) {
+  const response=await fetch(`${base}/api/updates`,{headers});
+  assert.equal(response.status,200);
+  updates=await response.json();
+  if(updates.agent.available)break;
+  await new Promise(resolve=>setTimeout(resolve,1000));
+}
+assert.equal(updates.agent.available,true,'Host updater must be connected');
+assert.equal(updates.autoCheck,false,'External checks remain opt-in');
 console.log('Installer smoke check passed');

@@ -8,7 +8,8 @@ usage() {
   cat <<'HELP'
 OpenDoist: установка на Linux (root / sudo bash)
   --dir PATH           Каталог установки (по умолчанию /opt/opendoist)
-  --ref main|beta|SHA   Версия приложения (по умолчанию main)
+  --ref stable|main|beta|vX.Y.Z|SHA  Версия (по умолчанию stable)
+  --no-updater         Не подключать обновление из приложения (без systemd)
   --domain NAME        Домен HTTPS; --local для доступа через SSH-туннель
   --port NUMBER        Локальный порт приложения (по умолчанию 3000)
   --password-file PATH Пароль из файла вместо интерактивного ввода
@@ -26,7 +27,7 @@ dotenv_value() {
   printf '"%s"' "$value"
 }
 prompt() { [[ -r /dev/tty ]] || fail 'Нет терминала: укажите --domain/--local и --password-file.'; printf '%s' "$1" >/dev/tty; IFS= read -r "$2" </dev/tty; }
-compose() { ( unset OPENDOIST_PASSWORD PUBLIC_URL COOKIE_SECURE PORT COMPOSE_PROJECT_NAME; docker compose --project-directory "$install_dir" --env-file "$install_dir/.env" -f "$install_dir/compose.yaml" "$@" ); }
+compose() { local extra=(); [[ ! -f $install_dir/updater.compose.yaml ]] || extra=(-f "$install_dir/updater.compose.yaml"); ( unset OPENDOIST_PASSWORD PUBLIC_URL COOKIE_SECURE PORT COMPOSE_PROJECT_NAME; docker compose --project-directory "$install_dir" --env-file "$install_dir/.env" -f "$install_dir/compose.yaml" "${extra[@]}" "$@" ); }
 port_available() { local listeners; listeners=$(ss -H -ltn) || fail 'Не удалось проверить занятые порты.'; ! awk -v port="$1" '$4 ~ (":" port "$") {found=1} END {exit !found}' <<<"$listeners"; }
 install_dependencies() {
   local ID='' VERSION_CODENAME='' UBUNTU_CODENAME=''
@@ -69,11 +70,12 @@ SOURCES
 }
 main() {
   install_dir=/opt/opendoist
-  local ref=main domain='' domain_set=false port=3000 password_file='' option
+  local ref=stable no_updater=false domain='' domain_set=false port=3000 password_file='' option
   while (($#)); do
     option=$1; shift
     case "$option" in
       --help|-h) usage; return ;;
+      --no-updater) no_updater=true ;;
       --local) domain=''; domain_set=true ;;
       --dir|--ref|--domain|--port|--password-file)
         (($#)) || fail "Нет значения для $option"
@@ -84,7 +86,7 @@ main() {
     esac
   done
   [[ $install_dir =~ ^/[a-zA-Z0-9/_-]+$ && $install_dir != / && $install_dir != */ ]] || fail 'Каталог должен быть абсолютным путём без пробелов, точек и завершающего /.'
-  [[ $ref == main || $ref == beta || $ref =~ ^[a-f0-9]{40}$ ]] || fail 'Версия: main, beta или полный SHA.'
+  [[ $ref == stable || $ref == main || $ref == beta || $ref =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ || $ref =~ ^[a-f0-9]{40}$ ]] || fail 'Версия: stable, main, beta, vX.Y.Z или полный SHA.'
   [[ $port =~ ^[1-9][0-9]{0,4}$ ]] && ((port <= 65535)) || fail 'Порт должен быть от 1 до 65535.'
   [[ -z $domain ]] || valid_domain "$domain" || fail 'Укажите доменное имя без https://, пути и порта.'
   [[ $(uname -s) == Linux ]] || fail 'Этот установщик предназначен для Linux.'
@@ -181,9 +183,35 @@ VOLUMES
     git init --quiet "$install_dir/source"
     git -C "$install_dir/source" remote add origin https://github.com/lensws/opendoist.git
   fi
+  if [[ $no_updater == false ]] && ! command -v python3 >/dev/null; then
+    command -v apt-get >/dev/null || fail 'Для обновления из приложения нужен python3; установите его или добавьте --no-updater.'
+    apt-get update
+    apt-get install -y python3
+  fi
+  if [[ $no_updater == false ]] && [[ ! -d /run/systemd/system ]]; then fail 'Для обновления из приложения нужен systemd; для установки без него добавьте --no-updater.'; fi
+  if [[ $ref == stable ]] && ! git -C "$install_dir/source" rev-parse --verify HEAD >/dev/null 2>&1; then
+    command -v python3 >/dev/null || fail 'Для выбора stable нужен python3; можно явно указать --ref main.'
+    ref=$(python3 - <<'PYTHON'
+import json, re, urllib.request, urllib.error
+try:
+    with urllib.request.urlopen(urllib.request.Request('https://api.github.com/repos/lensws/opendoist/releases/latest',headers={'User-Agent':'OpenDoist-Installer'}),timeout=30) as r:
+        release=json.load(r)
+    tag=release.get('tag_name','')
+    if release.get('draft') or release.get('prerelease') or not re.fullmatch(r'v[0-9]+\.[0-9]+\.[0-9]+',tag): raise ValueError('Invalid stable release')
+    print(tag)
+except urllib.error.HTTPError as error:
+    if error.code!=404: raise
+    print('main')  # Bootstrap until the first stable release is published.
+PYTHON
+    ) || fail 'Не удалось определить стабильную версию на GitHub.'
+  fi
   if ! git -C "$install_dir/source" rev-parse --verify HEAD >/dev/null 2>&1; then
     git -C "$install_dir/source" fetch --depth 1 origin "$ref"
     git -C "$install_dir/source" checkout --detach FETCH_HEAD
+  fi
+  if [[ $no_updater == false ]]; then
+    [[ -f $install_dir/source/install/enable-updates.sh ]] || fail 'Эта версия ещё не поддерживает кнопку обновления. Обновите приложение по Wiki или используйте --no-updater.'
+    OPENDOIST_INSTALLER_LOCKED=1 bash "$install_dir/source/install/enable-updates.sh" "$install_dir"
   fi
   compose config --quiet
   compose up -d --build --wait --wait-timeout 180

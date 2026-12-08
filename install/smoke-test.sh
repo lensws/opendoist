@@ -6,6 +6,12 @@ install_test_dir=$(mktemp -d /tmp/opendoist-install-test-XXXXXXXX)
 rmdir "$install_test_dir"
 install_test_password=$(mktemp)
 cleanup() {
+  identity=$(printf '%s' "$install_test_dir" | sha256sum | cut -c1-12)
+  sudo systemctl disable --now "opendoist-updater-$identity.timer" >/dev/null 2>&1 || true
+  sudo systemctl stop "opendoist-updater-$identity.service" >/dev/null 2>&1 || true
+  sudo rm -f "/etc/systemd/system/opendoist-updater-$identity.timer" "/etc/systemd/system/opendoist-updater-$identity.service"
+  sudo rm -rf "/usr/local/lib/opendoist-updater-$identity"
+  sudo systemctl daemon-reload
   if [[ -f $install_test_dir/compose.yaml ]]; then sudo docker compose --project-directory "$install_test_dir" --env-file "$install_test_dir/.env" -f "$install_test_dir/compose.yaml" down -v >/dev/null 2>&1 || true; fi
   sudo rm -rf "$install_test_dir"
   rm -f "$install_test_password"

@@ -362,3 +362,5 @@ video.attachment-media,audio.attachment-media{width:100%}
 
 .recurrence-pill{color:var(--muted);background:var(--surface-soft);border-color:var(--line)}
 .sidebar-bottom [data-view=notes]{margin:0}
+
+.update-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}#settings-updates a{text-decoration:underline;color:var(--accent-ink)}#settings-open.has-update::after{content:'';width:7px;height:7px;border-radius:50%;background:var(--accent);margin-left:auto}

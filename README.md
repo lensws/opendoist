@@ -10,11 +10,11 @@
 curl -fsSL https://raw.githubusercontent.com/lensws/opendoist/main/install/install.sh | sudo bash
 ```
 
-Мастер спросит домен и пароль, установит Docker на Ubuntu/Debian и настроит HTTPS. По умолчанию устанавливается `main`. [Требования и параметры →](https://github.com/lensws/opendoist/wiki/Installation)
+Мастер спросит домен и пароль, установит Docker на Ubuntu/Debian и настроит HTTPS. По умолчанию устанавливается последний стабильный GitHub Release. [Требования и параметры →](https://github.com/lensws/opendoist/wiki/Installation)
 
 ## Обновление
 
-Повторный запуск установщика **не обновляет версию**. [Инструкция →](https://github.com/lensws/opendoist/wiki/Updating): ручное обновление до последнего `main` с резервной копией, ежедневное автообновление через systemd и выпуск через GitHub Actions.
+**Настройки → Обновления**: проверка новых выпусков, необязательная проверка раз в сутки и кнопка «Обновить» с резервной копией перед установкой. Для существующих установок сервис нужно подключить один раз. [Подключение, ручное обновление и откат →](https://github.com/lensws/opendoist/wiki/Updating).
 
 ## Документация
 

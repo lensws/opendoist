@@ -1,3 +1,4 @@
+import { UpdateManager } from './updates.js';
 import { attachmentMediaType, serveAttachment } from './attachment-media.js';
 import { withDefaultReminder } from './default-reminder.js';
 import { searchWorkspace } from './search.js';
@@ -12,7 +13,7 @@ import { Store, AppError } from './store.js';
 import { TelegramInbox } from './telegram.js';
 import { NotificationWorker, publicConfig, validateConfig, makeReminder } from './notifications.js';
 
-const assets = new Map(['task-grouping.js', 'settings-navigation.js', 'mobile-navigation.js', 'manifest.webmanifest', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'global-search.js', 'notes.js', 'workspace-data.js', 'task-tree.js', 'task-details.js', 'markdown.js', 'backups.js', 'index.html', 'app.js', 'style.css', 'icon.svg', 'appearance.js', 'notifications.js', 'transfer.js', 'projects.js', 'project-views.js', 'calendar-model.js', 'submit-shortcut.js', 'task-input.js', 'emoji-picker.js', 'emoji-search.js', 'emojis.json', 'emojis-LICENSE.txt'].map(name => [name, readFileSync(new URL(`../public/${name}`, import.meta.url))]));
+const assets = new Map(['updates.js', 'task-grouping.js', 'settings-navigation.js', 'mobile-navigation.js', 'manifest.webmanifest', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'global-search.js', 'notes.js', 'workspace-data.js', 'task-tree.js', 'task-details.js', 'markdown.js', 'backups.js', 'index.html', 'app.js', 'style.css', 'icon.svg', 'appearance.js', 'notifications.js', 'transfer.js', 'projects.js', 'project-views.js', 'calendar-model.js', 'submit-shortcut.js', 'task-input.js', 'emoji-picker.js', 'emoji-search.js', 'emojis.json', 'emojis-LICENSE.txt'].map(name => [name, readFileSync(new URL(`../public/${name}`, import.meta.url))]));
 const mime = { png:'image/png', webmanifest:'application/manifest+json; charset=utf-8', json: 'application/json; charset=utf-8', txt: 'text/plain; charset=utf-8', html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', svg: 'image/svg+xml' };
 const SESSION_AGE = 7 * 86400 * 1000;
 async function readJSON(req, limit = 16384) {
@@ -44,7 +45,7 @@ function saveable(parsed) {
   if (!parsed.title.trim()) throw new AppError(422, 'Добавьте название задачи перед датой');
   return parsed;
 }
-export function createApp({ password, database = './data/opendoist.sqlite', publicUrl, secureCookie = false, backupUpload, backupTester, notificationSender } = {}) {
+export function createApp({ password, database = './data/opendoist.sqlite', publicUrl, secureCookie = false, backupUpload, backupTester, notificationSender, updateOptions } = {}) {
   if (typeof password !== 'string' || password.length < 12 || password === 'change-this-before-use') throw new Error('Set OPENDOIST_PASSWORD to a unique password of at least 12 characters');
   const allowedOrigin = publicUrl ? new URL(publicUrl).origin : null;
   if (allowedOrigin?.startsWith('https:')) secureCookie = true;
@@ -52,6 +53,7 @@ export function createApp({ password, database = './data/opendoist.sqlite', publ
   const notifications = new NotificationWorker(store, { publicUrl: allowedOrigin || '', ...(notificationSender ? { send: notificationSender } : {}) });
   const telegram = new TelegramInbox(store);
   const backups = new BackupWorker(store, { database, ...(backupTester ? { testDestination:backupTester } : {}), ...(backupUpload ? { upload:backupUpload } : {}) });
+  const updates = new UpdateManager(store, updateOptions);
   let lastTest = 0;
   const salt = randomBytes(32), expected = scryptSync(password, salt, 32);
   store.db.exec('CREATE TABLE IF NOT EXISTS account_auth (id INTEGER PRIMARY KEY CHECK(id=1), salt TEXT NOT NULL, hash TEXT NOT NULL)');
@@ -119,6 +121,10 @@ export function createApp({ password, database = './data/opendoist.sqlite', publ
         store.db.prepare('DELETE FROM sessions WHERE hash=?').run(sessionHash(token));
         return send(200, { ok: true }, { 'Set-Cookie': cookie('', 0) });
       }
+      if (path === '/api/updates' && method === 'GET') return send(200, await updates.status());
+      if (path === '/api/updates' && method === 'PATCH') { updates.configure(await readJSON(req)); return send(200,await updates.status()); }
+      if (path === '/api/updates/check' && method === 'POST') { await readJSON(req); return send(200,await updates.check()); }
+      if (path === '/api/updates/install' && method === 'POST') return send(202,await updates.request((await readJSON(req)).tag));
       if (path === '/api/backups' && method === 'GET') return send(200, { config:backups.status() });
       if (path === '/api/backups' && method === 'PATCH') return send(200, { config:backups.save(await readJSON(req)) });
       if (path === '/api/backups/test' && method === 'POST') return send(200, await backups.test(await readJSON(req)));
@@ -248,6 +254,6 @@ export function createApp({ password, database = './data/opendoist.sqlite', publ
   });
   server.requestTimeout = 120000; // Allow bounded file uploads on slower connections.
   server.headersTimeout = 10000;
-  server.on('close', async () => { await backups.stop(); store.close(); });
-  return { server, store, notifications, telegram, backups };
+  server.on('close', async () => { await Promise.all([backups.stop(), updates.stop()]); store.close(); });
+  return { server, store, notifications, telegram, backups, updates };
 }

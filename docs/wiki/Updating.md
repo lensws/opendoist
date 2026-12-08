@@ -1,134 +1,77 @@
 # Обновление OpenDoist
 
-«Последняя стабильная версия» здесь — текущий commit ветки `main`. Версия для проверки — `beta`. GitHub Releases и отдельного реестра готовых Docker-образов пока нет. При выборе SHA убедитесь, что его `Tests and Docker build` завершился успешно в [Actions](https://github.com/lensws/opendoist/actions).
+Стабильные версии публикуются в [GitHub Releases](https://github.com/lensws/opendoist/releases) с номерами `vX.Y.Z`. Коммит в `beta` ещё не является стабильным выпуском.
 
-Обновление сохраняет `.env` и Docker-том с базой. `docker compose down -v` удаляет данные: для обновления эта команда не нужна. Перед обновлением нужна полная SQLite-копия; JSON-экспорт её не заменяет.
+## Из приложения
 
-## Какой у вас способ установки
+Откройте **Настройки → Обновления**. Здесь видны установленная версия, последний стабильный выпуск и ссылка «Что изменилось».
 
-| Установка | Где исходники | Как обновляться |
-| --- | --- | --- |
-| Мастер `curl … install.sh` | `/opt/opendoist/source` | Скрипт ниже, вручную или по таймеру |
-| Обычный `git clone` + Compose | Каталог с `compose.yaml` | Раздел «Ручной Docker» ниже |
-| Наши `do.lensws.be` и `enki.lensws.be` | `/opt/opendoist/prod`, `/opt/opendoist/enki` | Автоматически при выпуске `main` после тестов |
-| Локальный Node.js | Каталог репозитория | Раздел «Node.js» ниже |
+1. Нажмите **Проверить обновления** или включите проверку раз в сутки.
+2. Если есть новая версия, возле настроек появится отметка.
+3. Нажмите **Обновить** и подтвердите установку. Состояние операции показывается в том же разделе.
+4. После успешного запуска нажмите **Перезагрузить страницу**.
 
-**Повторный запуск установщика не обновляет приложение:** он сохраняет ранее выбранный SHA. Скрипт ниже предназначен только для его установки, не для наших prod/beta/enki.
+Проверка раз в сутки по умолчанию выключена. Она обращается к публичному API GitHub, не передаёт задачи и **не устанавливает обновления автоматически**. Без доступа к GitHub приложение продолжает работать; проверку можно повторить позже.
 
-## После установки мастером: один раз подготовить команду обновления
+Кнопка установки работает для Linux-установок через мастер, где подключён серверный сервис обновления. Он требует Python 3, systemd и Docker Compose. Мастер подключает его автоматически; `--no-updater` отключает этот шаг. Для ручного Docker, Node.js и порталов под управлением Actions остаются способы ниже.
 
-Выполните на сервере от root. Скрипт хранится отдельно от исходников приложения. Он обновляет только `main`, делает backup, сохраняет прежний SHA/образ и пытается откатить код при ошибке активации. Пароли не выводятся. Настройки HTTPS не меняются.
+## Что делает кнопка «Обновить»
 
-```bash
-sudo tee /usr/local/sbin/opendoist-update >/dev/null <<'SCRIPT'
-#!/bin/bash
-set -Eeuo pipefail
-export PATH=/usr/sbin:/usr/bin:/sbin:/bin
-[[ $EUID == 0 ]] || { echo 'Запустите через sudo'; exit 1; }
-install_dir=${1:-/opt/opendoist}
-[[ $install_dir =~ ^/[a-zA-Z0-9/_-]+$ && -f $install_dir/.opendoist-installer ]] || { echo 'Нужен каталог установки мастером'; exit 1; }
-cd "$install_dir"
-exec 9>.install.lock
-flock -w 600 9
-compose() { ( unset OPENDOIST_PASSWORD PUBLIC_URL COOKIE_SECURE PORT COMPOSE_PROJECT_NAME; docker compose --project-directory "$install_dir" --env-file "$install_dir/.env" -f "$install_dir/compose.yaml" "$@" ); }
-[[ -z $(git -C source status --porcelain) ]] || { echo 'В исходниках есть изменения; сохраните их отдельно'; exit 1; }
-git -C source fetch origin main
-next=$(git -C source rev-parse FETCH_HEAD)
-previous=$(git -C source rev-parse HEAD)
-if [[ $next == "$previous" ]]; then echo "Уже актуально: $next"; exit 0; fi
-container=$(compose ps -q opendoist)
-[[ -n $container ]] || { echo 'Сначала запустите установленный экземпляр'; exit 1; }
-previous_image=$(docker inspect --format '{{.Image}}' "$container")
-image_tag=$(docker inspect --format '{{.Config.Image}}' "$container")
-rollback() {
-  code=$?
-  trap - ERR
-  git -C source checkout --detach "$previous"
-  docker image tag "$previous_image" "$image_tag"
-  if compose up -d --no-build --wait --wait-timeout 180; then
-    echo "Возвращён код $previous; база не перезаписана"
-  else
-    echo 'Откат не прошёл healthcheck: проверьте журнал и резервную копию' >&2
-  fi
-  exit "$code"
-}
-trap rollback ERR
-git -C source checkout --detach "$next"
-compose build opendoist
-stamp="$(date -u +%Y%m%dT%H%M%SZ)-$$"
-install -d -m 700 backups
-compose exec -T opendoist node server/backup.js "/app/data/update-$stamp.sqlite" </dev/null
-compose cp "opendoist:/app/data/update-$stamp.sqlite" "backups/$stamp.sqlite"
-chmod 600 "backups/$stamp.sqlite"
-printf '%s\n' "$previous" > "backups/$stamp.previous-sha"
-compose exec -T opendoist rm -- "/app/data/update-$stamp.sqlite" </dev/null
-compose up -d --no-build --wait --wait-timeout 180
-curl --fail --silent --show-error --retry 3 --retry-delay 3 "$(cat public-url)/healthz"
-trap - ERR
-printf '\nОбновлено до %s; backup: %s/backups/%s.sqlite\n' "$next" "$install_dir" "$stamp"
-SCRIPT
-sudo chmod 755 /usr/local/sbin/opendoist-update
-```
+Сервер принимает только номер последнего стабильного выпуска из `lensws/opendoist`, проверяет принадлежность коммита `main` и успешный CI. При локальных изменениях исходников установка отменяется.
 
-Теперь обновление — одна команда:
+Сначала собирается образ при работающем старом контейнере. Затем сохраняется полная SQLite-копия, включая вложения, и запускается новый контейнер. Проверяются healthcheck и версия. При ошибке сервис пытается вернуть прежний код и образ. База автоматически не откатывается: это могло бы удалить свежие данные. Несовместимая миграция может потребовать [ручного восстановления](https://github.com/lensws/opendoist/wiki/Backups).
+
+Копии лежат в `backups/release-*.sqlite` каталога установки, прежний SHA — рядом. После успешного обновления удаляются созданные этим сервисом копии старше 30 дней, кроме последней. Остальные резервные копии не затрагиваются. Во время замены контейнера возможна короткая пауза.
+
+Приложение не получает Docker socket. Отдельный root-сервис читает запрос с номером версии; его программа и конфигурация принадлежат root. Обновление приложения не заменяет этот сервис, `.env`, Compose или Caddy. Изменения серверного сервиса устанавливаются администратором отдельно.
+
+## Подключить кнопку к существующей установке мастером
+
+Сначала обновите приложение до версии с поддержкой обновлений (0.2.0 или новее). Команды ниже выполняются от root и **только для установки мастером**, не для наших prod/beta/enki. Замените `vX.Y.Z` на опубликованную версию, `/opt/opendoist` — на ваш каталог. Остановите прежний таймер автообновления, если настраивали его по старой инструкции: `systemctl disable --now opendoist-update.timer`.
 
 ```bash
-sudo /usr/local/sbin/opendoist-update
+(
+  set -e
+  cd /opt/opendoist
+  test -f .opendoist-installer
+  test -z "$(git -C source status --porcelain)"
+  exec 9>.install.lock
+  flock -w 600 9
+  compose() {
+    local extra=()
+    test ! -f updater.compose.yaml || extra=(-f updater.compose.yaml)
+    docker compose -f compose.yaml "${extra[@]}" "$@"
+  }
+  mkdir -p backups
+  chmod 700 backups
+  stamp=$(date -u +%Y%m%dT%H%M%SZ)
+  git -C source rev-parse HEAD > "backups/$stamp.previous-sha"
+  compose exec -T opendoist node server/backup.js "/app/data/update-$stamp.sqlite"
+  compose cp "opendoist:/app/data/update-$stamp.sqlite" "backups/$stamp.sqlite"
+  chmod 600 "backups/$stamp.sqlite"
+  compose exec -T opendoist rm -- "/app/data/update-$stamp.sqlite"
+  git -C source fetch origin tag vX.Y.Z
+  git -C source checkout --detach vX.Y.Z
+  OPENDOIST_INSTALLER_LOCKED=1 bash source/install/enable-updates.sh /opt/opendoist
+  compose up -d --build --wait --wait-timeout 180
+)
 ```
 
-При установке с другим `--dir` передайте его:
+Нужен установленный Python 3 (Ubuntu/Debian: `apt-get install python3`). Проверьте `/healthz` и вход. Через 15–30 секунд в настройках появится подключённый сервис. В дальнейшем достаточно кнопки в приложении.
+
+Повторный запуск мастера сохраняет прежний SHA и **не обновляет приложение**. Для обновления самого серверного сервиса из доверенной установленной версии повторно выполните `sudo bash /opt/opendoist/source/install/enable-updates.sh /opt/opendoist`.
+
+## Диагностика сервиса
+
+Имя сервиса выводится при подключении: `opendoist-updater-<идентификатор>`. Его таймер проверяет очередь запросов раз в 10 секунд, но ничего не устанавливает без команды пользователя.
 
 ```bash
-sudo /usr/local/sbin/opendoist-update /opt/mytasks
+systemctl list-timers 'opendoist-updater-*'
+sudo journalctl -u opendoist-updater-<идентификатор>.service -n 100 --no-pager
+sudo systemctl disable --now opendoist-updater-<идентификатор>.timer
 ```
 
-Сборка идёт при работающем старом контейнере; при замене возможна короткая пауза. Backup сохраняется в `backups/` каталога установки. Скрипт проверяет готовность контейнера и доступность сайта. Сам он не проверяет GitHub Actions: используйте доверенный `main`, в который выпускаются проверенные изменения. Для строгого условия «сначала CI, затем деплой» используйте [GitHub Actions](https://github.com/lensws/opendoist/wiki/Deployment).
-
-## Автоматически: systemd раз в сутки
-
-Необязательный режим для самостоятельной установки мастером. Он запускает ту же команду ежедневно в 04:00 **по часовому поясу сервера**, со случайной задержкой до 15 минут. Он принимает все новые изменения `main` без вашего просмотра. При выключенном сервере пропущенный запуск выполнится после включения.
-
-Сначала выполните ручное обновление выше и убедитесь, что оно успешно. Затем:
-
-```bash
-sudo tee /etc/systemd/system/opendoist-update.service >/dev/null <<'UNIT'
-[Unit]
-Description=Update OpenDoist from main with SQLite backup
-Wants=network-online.target
-After=network-online.target docker.service
-Requires=docker.service
-
-[Service]
-Type=oneshot
-ExecStart=/usr/local/sbin/opendoist-update /opt/opendoist
-TimeoutStartSec=30min
-UNIT
-sudo tee /etc/systemd/system/opendoist-update.timer >/dev/null <<'UNIT'
-[Unit]
-Description=Daily OpenDoist update
-
-[Timer]
-OnCalendar=*-*-* 04:00:00
-RandomizedDelaySec=15min
-Persistent=true
-
-[Install]
-WantedBy=timers.target
-UNIT
-sudo systemctl daemon-reload
-sudo systemctl enable --now opendoist-update.timer
-systemctl list-timers opendoist-update.timer
-```
-
-При другом каталоге измените аргумент `ExecStart`. Часовой пояс сервера показывает `timedatectl`. Диагностика и отключение:
-
-```bash
-sudo journalctl -u opendoist-update.service -n 100 --no-pager
-sudo systemctl status opendoist-update.service --no-pager
-sudo systemctl disable --now opendoist-update.timer
-```
-
-Таймер сам не отправляет уведомления об ошибках. Контролируйте его статус и свободное место: старые копии автоматически не удаляются. Храните копии также вне VPS. Не включайте этот таймер поверх GitHub Actions для того же экземпляра.
+Отключение таймера не останавливает уже начатую установку. После аварийного прерывания проверьте состояние контейнера, исходников и backup вручную. Не запускайте два механизма обновления для одного экземпляра.
 
 ## Ручной Docker: установка через git clone
 
@@ -145,14 +88,14 @@ sudo systemctl disable --now opendoist-update.timer
   docker compose cp "opendoist:/app/data/update-$stamp.sqlite" "backups/$stamp.sqlite"
   chmod 600 "backups/$stamp.sqlite"
   docker compose exec -T opendoist rm -- "/app/data/update-$stamp.sqlite"
-  git fetch origin main
-  git checkout --detach FETCH_HEAD
+  git fetch origin tag vX.Y.Z
+  git checkout --detach vX.Y.Z
   docker compose up -d --build --wait --wait-timeout 180
   git rev-parse HEAD
 )
 ```
 
-Затем проверьте `https://ваш-домен/healthz` и вход в приложение. Для тестовой ветки замените `main` на `beta`. Для конкретной версии используйте полный проверенный SHA вместо `FETCH_HEAD`.
+Затем проверьте `https://ваш-домен/healthz` и вход в приложение. Замените `vX.Y.Z` на номер из [Releases](https://github.com/lensws/opendoist/releases). Для тестовой версии используйте ветку `beta`.
 
 ## Node.js без Docker
 
@@ -167,8 +110,8 @@ sudo systemctl disable --now opendoist-update.timer
   git rev-parse HEAD > "backups/$stamp.previous-sha"
   node --env-file-if-exists=.env server/backup.js "backups/$stamp.sqlite"
   chmod 600 "backups/$stamp.sqlite"
-  git fetch origin main
-  git checkout --detach FETCH_HEAD
+  git fetch origin tag vX.Y.Z
+  git checkout --detach vX.Y.Z
   npm ci
   npm test
 )
@@ -176,14 +119,14 @@ sudo systemctl disable --now opendoist-update.timer
 
 Нужен Node.js 24+. Перезапустите приложение штатным менеджером процессов (для запуска в терминале — `npm start`) и проверьте `/healthz`. Если задан нестандартный `DATABASE_PATH`, передайте его и скрипту backup.
 
-## Откат
+## Откат вручную
 
-Остановите таймер, если он включён, иначе он снова установит текущий `main`. Прежний SHA записан рядом с backup в `*.previous-sha`.
+Прежний SHA записан рядом с backup. Для установки мастером выполните `git -C /opt/opendoist/source checkout --detach <прежний-SHA>`, затем из `/opt/opendoist` — `docker compose -f compose.yaml -f updater.compose.yaml up -d --build --wait --wait-timeout 180`. Если сервис обновлений не подключён, уберите второй `-f`. Для обычного клона выполните checkout в его каталоге, для Node.js — также `npm ci` и перезапуск процесса.
 
-Для установки мастером: `git -C /opt/opendoist/source checkout --detach <прежний-SHA>`, затем из `/opt/opendoist` — `docker compose up -d --build --wait --wait-timeout 180`. Для обычного клона выполните `git checkout --detach <прежний-SHA>` в его каталоге. Для Node.js после checkout выполните `npm ci` и перезапуск.
+Откат кода не откатывает базу. Перед восстановлением снимка сохраните текущую базу: записи после снимка будут потеряны. Не используйте `docker compose down -v` для обновления — эта команда удаляет данные.
 
-Откат кода не откатывает базу. Если новая версия внесла несовместимое изменение схемы, потребуется [восстановление SQLite](https://github.com/lensws/opendoist/wiki/Backups). Восстановление снимка заменяет данные: записи после него будут потеряны. До такого шага сохраните также текущую базу.
+## Наши порталы и выпуск новых версий
 
-## Наши порталы: автоматический выпуск из main
+`beta.lensws.be` обновляется из `beta` после тестов. После проверки владелец разрешает релиз, проверенный SHA переносится в `main`, CI снова выполняет тесты и последовательно обновляет `do.lensws.be` и `enki.lensws.be`. После успешного деплоя публикуется GitHub Release для новой версии из `package.json`. Эти порталы не используют установку по кнопке. [Настройка GitHub Actions](https://github.com/lensws/opendoist/wiki/Deployment).
 
-`beta.lensws.be` обновляется из `beta` после тестов. После проверки владелец разрешает релиз, проверенный SHA переносится в `main`, CI заново выполняет тесты и последовательно обновляет `do.lensws.be` и `enki.lensws.be`. У каждого своя база, backup и healthcheck. При сбое текущий экземпляр откатывается, workflow завершается ошибкой. [Подробности и настройка GitHub Actions](https://github.com/lensws/opendoist/wiki/Deployment).
+Уведомления о выпусках можно получать и через GitHub: Watch → Custom → Releases на странице репозитория.

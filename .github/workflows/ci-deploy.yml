@@ -34,6 +34,8 @@ jobs:
       - name: Validate deployment scripts
         run: |
           bash -n install/install.sh
+          bash -n install/enable-updates.sh
+          python3 -m unittest discover -s install -p "test_updater.py"
           bash -n install/smoke-test.sh
           bash -n deploy/automation/deploy.sh
           sh -n deploy/automation/ssh-command.sh
@@ -73,3 +75,22 @@ jobs:
             -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$hosts" \
             -o ConnectTimeout=15 -o ServerAliveInterval=30 -o ServerAliveCountMax=6 \
             "opendoist-deploy@$VPS_HOST" "$GITHUB_SHA"
+
+  release:
+    name: Publish stable release
+    needs: [test, deploy]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: '24'
+      - name: Publish version from package.json if new
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/publish-release.mjs
