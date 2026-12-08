@@ -93,7 +93,9 @@ export function digestMessage(tasks, date, zone, now = Date.now()) {
     if (localDate === date) due.push(task);
     else {
       if (localDate < date) overdue.push(task);
-      if (task.recurrence?.mode === 'calendar') {
+      // The current due date is the first unfinished occurrence. Never project
+      // backwards into occurrences already completed early or skipped.
+      if (localDate < date && task.recurrence?.mode === 'calendar') {
         const start = DateTime.fromISO(date, { zone: task.due.allDay ? task.due.timezone : zone }).startOf('day');
         const next = occurrences(task, { after: start.minus({ milliseconds: 1 }).toISO(), count: 1 })[0];
         if (next && (next.allDay ? next.date : DateTime.fromISO(next.instant).setZone(zone).toISODate()) === date) due.push({ ...task, due: next });

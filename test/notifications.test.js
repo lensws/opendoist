@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DateTime } from 'luxon';
 import { Store } from '../server/store.js';
-import { parseTask } from '../src/index.js';
+import { parseTask, nextAfterCompletion } from '../src/index.js';
 import { NotificationWorker, notificationDefaults, validateConfig, publicConfig, makeReminder, dueText, digestMessage, sendNotification } from '../server/notifications.js';
 
 const base = Date.parse('2030-05-10T08:00:00Z');
@@ -222,4 +222,27 @@ test('digest omits repeated dates, keeps full titles and converts times to diges
   const overdue = digestMessage(tasks, '2026-11-06', 'Europe/Moscow', Date.parse('2026-11-06T05:00:00Z'));
   assert.match(overdue.text, /Транш автокредит 36к — вчера/);
   assert.match(overdue.text, /Рассылка о ДР — вчера в 20:00/);
+});
+
+
+test('digests do not resurrect monthly occurrences completed before their due date', () => {
+  for(const suffix of ['', ' в 20:00']) {
+    const task=parseTask(`Оплатить счета каждый 5${suffix}`,{now:'2026-12-01T10:00:00+03:00',timezone:'Europe/Moscow'});
+    assert.equal(task.due.date,'2026-12-05');
+    const advanced={...task,due:nextAfterCompletion(task,'2026-12-03T10:00:00+03:00')};
+    assert.equal(advanced.due.date,'2027-01-05');
+    for(const now of ['2026-12-04T20:00:00+03:00','2026-12-05T08:00:00+03:00']) {
+      const message=digestMessage([advanced],'2026-12-05','Europe/Moscow',Date.parse(now));
+      assert.equal(message.text,'На этот день задач нет.');
+    }
+    assert.match(digestMessage([advanced],'2027-01-05','Europe/Moscow').text,/Оплатить счета/);
+    assert.match(digestMessage([task],'2026-12-05','Europe/Moscow').text,/Оплатить счета/);
+  }
+});
+
+test('digest excludes completed occurrences across midnight in its own timezone', () => {
+  const task=parseTask('Проверить каждый 5 в 01:00',{now:'2026-12-01T10:00:00+03:00',timezone:'Europe/Moscow'});
+  const advanced={...task,due:nextAfterCompletion(task,'2026-12-03T10:00:00+03:00')};
+  assert.equal(digestMessage([advanced],'2026-12-04','UTC').text,'На этот день задач нет.');
+  assert.match(digestMessage([advanced],'2027-01-04','UTC').text,/Проверить в 22:00/);
 });
