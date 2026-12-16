@@ -32,12 +32,12 @@ test('privileged deployment entry rejects invalid branch and SHA before doing wo
 });
 
 
-test('main deploys both isolated production targets; beta stays independent; failures roll back only the failing target', () => {
+test('main deploys only the primary production target; beta stays independent; failures roll back only the failing target', () => {
   for (const scenario of ['main', 'beta', 'failure', 'stale']) {
     const dir = mkdtempSync(join(tmpdir(), 'opendoist-release-test-'));
     try {
       const sha = 'a'.repeat(40), previous = 'b'.repeat(40);
-      for (const tier of ['prod', 'enki', 'beta']) mkdirSync(join(dir, tier));
+      for (const tier of ['prod', 'beta']) mkdirSync(join(dir, tier));
       const mock = `#!/bin/bash
 printf '%s %s\\n' "$(basename "$0")" "$*" >> '${dir}/calls'
 case "$(basename "$0")" in
@@ -50,7 +50,7 @@ case "$(basename "$0")" in
    case "$*" in
      *inspect*) echo old-image ;;
      *'ps -q'*) echo container ;;
-     *'opendoist-enki up'*)
+     *'opendoist-prod up'*)
        if [[ '${scenario}' == failure && ! -e '${dir}/failed' ]]; then touch '${dir}/failed'; exit 1; fi ;;
    esac ;;
 esac
@@ -67,20 +67,16 @@ esac
       assert.equal(result.status, scenario === 'failure' ? 1 : 0, result.stderr);
       const calls = readFileSync(join(dir, 'calls'), 'utf8');
       if (scenario === 'stale') { assert.doesNotMatch(calls, /docker /); continue; }
-      const tiers = scenario === 'beta' ? ['beta'] : ['prod', 'enki'];
+      const tiers = scenario === 'beta' ? ['beta'] : ['prod'];
       for (const tier of tiers) {
         assert.match(calls, new RegExp(`docker compose --project-name opendoist-${tier} build`));
         assert.match(calls, new RegExp(`/var/backups/opendoist/${tier}/`));
       }
-      if (scenario === 'beta') assert.doesNotMatch(calls, /opendoist-(prod|enki)/);
-      else {
-        assert.ok(calls.indexOf('opendoist-prod up') < calls.indexOf('opendoist-enki up'));
-        assert.doesNotMatch(calls, /opendoist-beta/);
-      }
+      assert.doesNotMatch(calls, /enki|3002/);
+      assert.doesNotMatch(calls, scenario === 'beta' ? /opendoist-prod/ : /opendoist-beta/);
       if (scenario === 'failure') {
-        assert.doesNotMatch(calls, /find .*enki/);
-        assert.match(calls, /docker image tag old-image opendoist-enki-opendoist:latest/);
-        assert.doesNotMatch(calls, /docker image tag old-image opendoist-prod/);
+        assert.doesNotMatch(calls, /find .*prod/);
+        assert.match(calls, /docker image tag old-image opendoist-prod-opendoist:latest/);
         assert.match(calls, new RegExp(`checkout --quiet --detach ${previous}`));
       } else { for(const tier of tiers) assert.match(calls,new RegExp(`find /var/backups/opendoist/${tier} .* -mmin \\+43200 -delete`)); assert.match(calls, /https:\/\//); }
     } finally { rmSync(dir, {recursive:true, force:true}); }

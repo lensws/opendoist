@@ -5,7 +5,7 @@ set -Eeuo pipefail
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 if [[ $# != 2 || ! $2 =~ ^[0-9a-f]{40}$ ]]; then exit 64; fi
 case "$1" in
-  main) tiers=(prod enki) ;;
+  main) tiers=(prod) ;;
   beta) tiers=(beta) ;;
   *) exit 64 ;;
 esac
@@ -29,7 +29,6 @@ deploy_instance() (
   project="opendoist-$tier"
   case "$tier" in
     prod) domain=do.lensws.be ;;
-    enki) domain=enki.lensws.be ;;
     beta) domain=beta.lensws.be ;;
   esac
   cd "/opt/opendoist/$tier"

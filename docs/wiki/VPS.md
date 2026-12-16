@@ -137,9 +137,3 @@ exit
 ## Уведомления
 
 Email, Telegram и сводка дня подключаются через окно настроек приложения: [инструкция](https://github.com/lensws/opendoist/wiki/Notifications). Дополнительный cron не требуется. Настройки beta и production независимы; подключайте боевые каналы отдельно в нужном окружении.
-
-## Дополнительный production enki
-
-https://enki.lensws.be работает на том же VPS: `/opt/opendoist/enki`, Compose project `opendoist-enki`, порт `127.0.0.1:3002`, отдельный том `opendoist-enki_opendoist-data`. Пароль хранится в его root-only `.env`. База и настройки независимы от основного портала.
-
-При выпуске из `main` автоматически обновляются сначала `do.lensws.be`, затем `enki.lensws.be`. Для каждого экземпляра создаётся резервная копия и выполняется healthcheck. Детали частичного сбоя и повторного выпуска описаны в [автоматическом деплое](https://github.com/lensws/opendoist/wiki/Deployment#второй-production-enki).
