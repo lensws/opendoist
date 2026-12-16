@@ -22,7 +22,7 @@ let settings;
 try { settings = JSON.parse(localStorage.getItem('opendoist.settings')) || {}; } catch { settings = {}; }
 settings = { timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Moscow', language: 'auto', ...settings, ...window.OpenDoistAppearance.normalize(settings) };
 try { new Intl.DateTimeFormat('ru', { timeZone: settings.timezone }); } catch { settings.timezone = 'Europe/Moscow'; }
-const titles = { notes:'Заметки', inbox: 'Входящие', all: 'Все задачи', today: 'Сегодня', upcoming: 'Предстоящие', completed: 'Выполненные', history: 'История' };
+const titles = { notes:'Заметки', inbox: 'Входящие', all: 'Все задачи', today: 'Сегодня', upcoming: 'Предстоящие', undated: 'Без срока', completed: 'Выполненные', history: 'История' };
 async function api(path, { method = 'GET', body } = {}) {
   const response = await fetch(`/api${path}`, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
   const data = await response.json();
@@ -113,7 +113,14 @@ function render() {
   if (view === 'notes') { $('#empty').hidden=true; syncComposer(); notesUI.show($('#search').value); return; }
   notesUI.hide();
   const active = tasks.filter(t => !t.completedAt);
-  const filters = { inbox: active.filter(t => !t.projectId), all: active, today: active.filter(t => t.due && t.due.date <= today(t.due.timezone)), upcoming: active.filter(t => t.due && t.due.date > today(t.due.timezone)), completed: tasks.filter(t => t.completedAt) };
+  const filters = {
+    inbox: active.filter(t => !t.projectId),
+    all: active,
+    today: active.filter(t => t.due && t.due.date <= today(t.due.timezone)),
+    upcoming: active.filter(t => t.due && t.due.date > today(t.due.timezone)),
+    undated: active.filter(t => !t.due),
+    completed: tasks.filter(t => t.completedAt)
+  };
   for (const key of Object.keys(filters)) { const counter = $(`#count-${key}`); if (counter) counter.textContent = filters[key].length; }
   $('#submit-hint').textContent = settings.submitShortcut === 'ctrl-enter' ? 'Ctrl/⌘ ↵' : '↵';
   const query = $('#search').value.trim().toLocaleLowerCase();
