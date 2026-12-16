@@ -12,10 +12,9 @@ curl -fsSL https://raw.githubusercontent.com/lensws/opendoist/beta/install/insta
 
 Ниже остаётся ручной способ установки и обслуживания.
 
-
 Личное приложение: один пароль, одно пространство задач. Пароль задаётся на сервере; регистрации и сторонних провайдеров авторизации нет. Требуются Docker Engine и Docker Compose v2. Альтернатива — Node.js 24+ и `npm start` из корня проекта.
 
-Для `do.lensws.be` и `beta.lensws.be` используйте [инструкцию двух окружений](https://github.com/lensws/opendoist/wiki/VPS). Ниже — установка одного экземпляра на новый VPS.
+Для основной и тестовой версий на одном сервере используйте [инструкцию двух окружений](https://github.com/lensws/opendoist/wiki/VPS). Ниже — установка одного экземпляра на новый VPS.
 
 ## 0. Подготовка Ubuntu 24.04
 

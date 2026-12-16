@@ -10,7 +10,7 @@
 - [Резервные копии](https://github.com/lensws/opendoist/wiki/Backups)
 - [Ручная установка и HTTPS](https://github.com/lensws/opendoist/wiki/Manual-installation)
 - [GitHub Actions и выпуск](https://github.com/lensws/opendoist/wiki/Deployment)
-- [Наши экземпляры на VPS](https://github.com/lensws/opendoist/wiki/VPS)
+- [Два окружения на одном VPS](https://github.com/lensws/opendoist/wiki/VPS)
 - [Форматы повторений](https://github.com/lensws/opendoist/wiki/Recurring-dates)
 - [Разработка и API](https://github.com/lensws/opendoist/wiki/Development)
 

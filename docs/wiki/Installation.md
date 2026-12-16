@@ -88,7 +88,7 @@ docker compose logs --tail=50 caddy
 
 Повторный запуск мастера сохраняет прежний SHA. Для новой версии используйте [Настройки → Обновления](https://github.com/lensws/opendoist/wiki/Updating): кнопка установки стабильного выпуска, backup и проверка запуска.
 
-Наши порталы обновляются через [GitHub Actions](https://github.com/lensws/opendoist/wiki/Deployment). Установщик поверх них не запускайте.
+Если вы уже настроили деплой через [GitHub Actions](https://github.com/lensws/opendoist/wiki/Deployment), не запускайте мастер поверх существующей установки.
 
 ## Автоматические резервные копии
 

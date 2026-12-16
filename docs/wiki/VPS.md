@@ -1,19 +1,18 @@
 # VPS: основная и тестовая версии
 
-Для нового отдельного экземпляра доступен [мастер установки одной командой](https://github.com/lensws/opendoist/wiki/Installation). Он не заменяет описанный здесь prod/beta-процесс и не должен запускаться поверх `/opt/opendoist` на действующем сервере.
-
-
-Сервер: `217.60.249.240` / `2a13:7c00:3:7:f816:3eff:feb5:78b3`, Ubuntu 24.04.
+Для одного экземпляра используйте [мастер установки](https://github.com/lensws/opendoist/wiki/Installation). Ниже приведён пример двух независимых окружений на Ubuntu 24.04. Замените домены из примера своими.
 
 | | Основная | Тестовая |
 | --- | --- | --- |
-| Адрес | https://do.lensws.be | https://beta.lensws.be |
+| Адрес | https://tasks.example.org | https://beta.tasks.example.org |
 | Каталог на сервере | /opt/opendoist/prod | /opt/opendoist/beta |
 | Compose project | opendoist-prod | opendoist-beta |
 | Локальный порт | 3000 | 3001 |
 | SQLite volume | opendoist-prod_opendoist-data | opendoist-beta_opendoist-data |
 
-Caddy работает на хосте и принимает HTTPS по IPv4/IPv6. Его конфигурация: `/etc/caddy/Caddyfile`, образец — [vps.Caddyfile](https://github.com/lensws/opendoist/blob/beta/deploy/vps.Caddyfile). Приложения слушают только loopback. Каждая установка имеет свой `.env` с независимым случайным паролем, `PUBLIC_URL`, `PORT`, `COOKIE_SECURE=true` и фиксированным `COMPOSE_PROJECT_NAME`. Файлы `.env` доступны только root. Секреты не хранятся в Git.
+Caddy работает на хосте и принимает HTTPS по IPv4/IPv6. Конфигурация хранится в `/etc/caddy/Caddyfile`.
+
+Приложения слушают только loopback. Каждая установка имеет свой `.env` с независимым случайным паролем, `PUBLIC_URL`, `PORT`, `COOKIE_SECURE=true` и фиксированным `COMPOSE_PROJECT_NAME`. Файлы `.env` доступны только root. Секреты не хранятся в Git.
 
 ## Установка двух окружений с нуля
 
@@ -40,7 +39,7 @@ chmod 600 /opt/opendoist/prod/.env /opt/opendoist/beta/.env
 ```dotenv
 COMPOSE_PROJECT_NAME=opendoist-prod
 OPENDOIST_PASSWORD=change-this-before-use
-PUBLIC_URL=https://do.lensws.be
+PUBLIC_URL=https://tasks.example.org
 COOKIE_SECURE=true
 PORT=3000
 ```
@@ -50,7 +49,7 @@ PORT=3000
 ```dotenv
 COMPOSE_PROJECT_NAME=opendoist-beta
 OPENDOIST_PASSWORD=change-this-before-use
-PUBLIC_URL=https://beta.lensws.be
+PUBLIC_URL=https://beta.tasks.example.org
 COOKIE_SECURE=true
 PORT=3001
 ```
@@ -64,9 +63,24 @@ cd /opt/opendoist/prod
 docker compose up -d --build
 cd /opt/opendoist/beta
 docker compose up -d --build
-caddy validate --config /opt/opendoist/prod/deploy/vps.Caddyfile --adapter caddyfile
+```
+
+Создайте файл `/root/Caddyfile` со своими доменами.
+
+```caddyfile
+tasks.example.org {
+    reverse_proxy 127.0.0.1:3000
+}
+
+beta.tasks.example.org {
+    reverse_proxy 127.0.0.1:3001
+}
+```
+
+```sh
+caddy validate --config /root/Caddyfile --adapter caddyfile
 cp /etc/caddy/Caddyfile /etc/caddy/Caddyfile.before-opendoist
-install -m 644 /opt/opendoist/prod/deploy/vps.Caddyfile /etc/caddy/Caddyfile
+install -m 644 /root/Caddyfile /etc/caddy/Caddyfile
 systemctl reload caddy
 ```
 
@@ -75,24 +89,13 @@ systemctl reload caddy
 Откройте оба сайта и проверьте вход с соответствующими паролями. Данные основной версии не должны появляться на beta. Проверка без входа:
 
 ```sh
-curl --fail https://do.lensws.be/healthz
-curl --fail https://beta.lensws.be/healthz
+curl --fail https://tasks.example.org/healthz
+curl --fail https://beta.tasks.example.org/healthz
 ```
 
 ## Доступ
 
-Подключитесь к серверу своим SSH-ключом:
-
-```sh
-ssh root@217.60.249.240
-```
-
-Откройте `/opt/opendoist/prod/.env` или `/opt/opendoist/beta/.env` в своём терминальном редакторе. Значение `OPENDOIST_PASSWORD` — пароль для соответствующего сайта. Не отправляйте его в чат и не включайте в логи. При смене пароля пересоздайте только соответствующий экземпляр:
-
-```sh
-cd /opt/opendoist/prod
-docker compose up -d
-```
+Подключитесь к своему VPS по SSH. Используйте отдельные пароли для каждого окружения.
 
 ## Проверка состояния
 
@@ -108,9 +111,7 @@ systemctl status caddy --no-pager
 
 ## Автоматические обновления
 
-Настроен [GitHub Actions pipeline](https://github.com/lensws/opendoist/wiki/Deployment): push в `beta` после тестов обновляет `beta.lensws.be`, push в `main` — `do.lensws.be`. Оба экземпляра запускают точный SHA проверенного коммита; checkout на VPS остаётся в detached HEAD.
-
-Обычный порядок: изменения в beta → успешные тесты и деплой → владелец проверяет тестовый сайт → пишет агенту «выкатывай на основной» → проверенный коммит переносится в main → повторные тесты и production-деплой. PR и ручное одобрение в GitHub не требуются. Force push и удаление main запрещены; успешные тесты обязательны. Логи — во вкладке Actions. Перед выкладкой автоматически создаётся резервная копия базы.
+Для автоматического обновления после успешных тестов [настройте GitHub Actions](https://github.com/lensws/opendoist/wiki/Deployment) в своём репозитории.
 
 ## Аварийное ручное обновление
 
@@ -132,7 +133,7 @@ exit
 
 Не копируйте `.env` и SQLite между окружениями. При откате можно пересобрать предыдущий SHA; если будущая версия меняет схему данных несовместимо, потребуется восстановление совместимой резервной копии.
 
-Перед автоматическим деплоем выполняется backup в `/var/backups/opendoist/{prod,beta}/`. Регулярное резервирование вне деплоев, копирование на другой сервер и мониторинг пока не настроены. VPS имеет около 1 ГБ RAM: сборки окружений лучше запускать последовательно.
+Перед автоматическим деплоем выполняется backup в `/var/backups/opendoist/{prod,beta}/`. [Настройте регулярные копии](https://github.com/lensws/opendoist/wiki/Backups) отдельно для каждого окружения.
 
 ## Уведомления
 
