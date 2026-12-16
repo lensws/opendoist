@@ -47,9 +47,26 @@ jobs:
       - name: Test Linux installer and persistence
         run: bash install/smoke-test.sh
 
+  upgrade:
+    name: Standalone upgrade via browser
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: '24'
+      - name: Test previous stable release against the checked-out commit
+        env:
+          UPGRADE_RUNNER: ${{ runner.environment }}
+        run: bash install/upgrade-ci.sh
+
   deploy:
     name: Deploy to VPS
-    needs: test
+    needs: [test, upgrade]
     if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/beta')
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -78,7 +95,7 @@ jobs:
 
   release:
     name: Publish stable release
-    needs: [test, deploy]
+    needs: [test, upgrade, deploy]
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     permissions:
