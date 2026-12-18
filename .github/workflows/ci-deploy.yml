@@ -62,6 +62,7 @@ jobs:
       - name: Test previous stable release against the checked-out commit
         env:
           UPGRADE_RUNNER: ${{ runner.environment }}
+          GH_TOKEN: ${{ github.token }}
         run: bash install/upgrade-ci.sh
 
   deploy:

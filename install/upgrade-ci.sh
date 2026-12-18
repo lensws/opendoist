@@ -4,8 +4,8 @@ set -euo pipefail
 [[ ${GITHUB_ACTIONS:-} == true && ${UPGRADE_RUNNER:-} == github-hosted ]] || exit 64
 [[ $(git rev-parse HEAD) == "$GITHUB_SHA" ]]
 target=v$(node -p "require('./package.json').version")
-previous=$(curl -fsS --retry 3 https://api.github.com/repos/lensws/opendoist/releases/latest |
-  node -p "JSON.parse(require('fs').readFileSync(0,'utf8')).tag_name")
+previous=$(gh api repos/lensws/opendoist/releases/latest --jq .tag_name)
+unset GH_TOKEN
 for tag in "$target" "$previous"; do
   [[ $tag =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || exit 65
 done
