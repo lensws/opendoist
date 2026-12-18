@@ -38,13 +38,19 @@ const taskInput = initTaskInput({ getProjects: () => projects, chooseProject: id
 const projectViews = initProjectViews({ api, reload:load, redraw:render, today:() => today(), getTimezone:() => settings.timezone, getCategories:()=>({projects,sections}), makeTaskRow, addTask:addInView, editTask:openEdit, completeTask, notify });
 initTransfer({ api, reload: load, notify });
 const { openReminders } = initNotifications({ api, reload: load, getSettings: () => settings, notify, onTaskChange:task=>{if(editTask?.id===task.id){editTask=task;drawEditReminders();}} });
-const globalSearch = initGlobalSearch({api,locateTask,openTask:id=>{const task=tasks.find(t=>t.id===id);if(task)openEdit(task);else notify('Задача больше не доступна');},openNote:id=>notesUI.open(id),selectView:selectSearchView});
-function locateTask(id) {
+const globalSearch = initGlobalSearch({api,locateTask,makeTaskCheck,
+  getPlacement(id) {
+    const task = tasks.find(t => t.id === id && !t.completedAt);
+    if (!task) return null;
+    return { task, project: projects.find(p => p.id === task.projectId), section: sections.find(s => s.id === task.sectionId) };
+  },
+  openTask:id=>{const task=tasks.find(t=>t.id===id);if(task)openEdit(task);else notify('Задача больше не доступна');},openNote:id=>notesUI.open(id),selectView:selectSearchView});
+function locateTask(id, inSection = false) {
   const task = tasks.find(item => item.id === id && !item.completedAt);
   if (!task) return notify('Задача больше не доступна');
   mobileNavigation.close(false);
   $('#search').value = '';
-  view = task.projectId ? `project:${task.projectId}` : 'inbox';
+  view = inSection && task.sectionId ? `section:${task.sectionId}` : task.projectId ? `project:${task.projectId}` : 'inbox';
   render({ revealTask: true });
   const row = $('#task-list').querySelector(`[data-task-id="${CSS.escape(id)}"]`);
   if (!row) return notify('Не удалось найти задачу в списке');
@@ -171,15 +177,30 @@ function render({ revealTask = false } = {}) {
     list.append(row);
   }
 }
+function notifyCompletion(task, permanently = false) {
+  const message = permanently ? 'Повторение завершено' : task.completedAt ? 'Готово. Ещё один шаг!' : `Следующий срок: ${dateLabel(task.due)}`;
+  notify(message, async () => {
+    await api(`/tasks/${task.id}/undo`, { method: 'POST', body: { revision: task.revision } });
+    await load();
+  });
+}
 async function completeTask(task, check) {
-      check.disabled = true;
-      try { const result = await api(`/tasks/${task.id}/${task.completedAt ? 'undo' : 'complete'}`, { method: 'POST', body: { revision: task.revision } }); await load(); notify(task.completedAt ? 'Задача возвращена' : result.task.completedAt ? 'Готово. Ещё один шаг!' : `Следующий срок: ${dateLabel(result.task.due)}`, task.completedAt ? null : async () => { await api(`/tasks/${task.id}/undo`, { method: 'POST', body: { revision: result.task.revision } }); await load(); }); }
-      catch (e) { $('#page-error').textContent = e.message; check.disabled = false; }
+  check.disabled = true;
+  try {
+    const result = await api(`/tasks/${task.id}/${task.completedAt ? 'undo' : 'complete'}`, { method: 'POST', body: { revision: task.revision } });
+    await load();
+    if (task.completedAt) notify('Задача возвращена');
+    else notifyCompletion(result.task);
+  } catch (e) { $('#page-error').textContent = e.message; check.disabled = false; }
+}
+function makeTaskCheck(task) {
+    const check = node('button', 'task-check', task.completedAt ? '✓' : ''); check.type = 'button'; check.title = task.completedAt ? 'Отменить выполнение' : 'Выполнить задачу'; check.setAttribute('aria-label', `${check.title}: ${task.title}`);
+    check.addEventListener('click', () => completeTask(task, check));
+    return check;
 }
 function makeTaskRow(task) {
     const row = node('article', `task${task.completedAt ? ' done' : ''}`);
-    const check = node('button', 'task-check', task.completedAt ? '✓' : ''); check.type = 'button'; check.title = task.completedAt ? 'Отменить выполнение' : 'Выполнить задачу'; check.setAttribute('aria-label', `${check.title}: ${task.title}`);
-    check.addEventListener('click', () => completeTask(task, check));
+    const check = makeTaskCheck(task);
     const content = node('div', 'task-main'); const title = node('div', 'task-title markdown'); title.innerHTML = markdown(task.title); title.addEventListener('dblclick', () => openEdit(task)); content.append(title, meta(task));
     if (task.description) { const description = node('div', 'task-description markdown'); description.innerHTML = markdown(task.description, true); content.append(description); }
     const actions = node('div', 'task-actions');
@@ -270,7 +291,7 @@ function notify(message, undo = null) {
   $('#toast-undo').onclick = async () => { $('#toast-undo').disabled = true; try { await undo(); $('#toast').hidden = true; } catch (e) { $('#toast-text').textContent = e.message; } finally { $('#toast-undo').disabled = false; } };
   toastTimer = setTimeout(() => { $('#toast').hidden = true; }, 9000);
 }
-function openEdit(task) { $('#edit-finish-repeat').hidden=!task.recurrence || !!task.completedAt; clearTimeout(editTimer);editSequence++; editTask = task; $('#edit-title-preview').textContent='';drawEditReminders(); projectUI.fillPlacement('edit', task.projectId, task.sectionId); $('#edit-title').value = task.title; taskDetails.open(task); $('#edit-schedule').value = ''; $('#edit-clear').checked = false; $('#edit-preview').textContent = `Текущий срок: ${dateLabel(task.due)}${task.recurrence ? ` · ${recurringLabel(task)}` : ''}`; $('#edit-error').textContent = ''; $('#edit-dialog').showModal(); }
+function openEdit(task) { $('#edit-complete').hidden=!!task.completedAt; $('#edit-finish-repeat').hidden=!task.recurrence || !!task.completedAt; clearTimeout(editTimer);editSequence++; editTask = task; $('#edit-title-preview').textContent='';drawEditReminders(); projectUI.fillPlacement('edit', task.projectId, task.sectionId); $('#edit-title').value = task.title; taskDetails.open(task); $('#edit-schedule').value = ''; $('#edit-clear').checked = false; $('#edit-preview').textContent = `Текущий срок: ${dateLabel(task.due)}${task.recurrence ? ` · ${recurringLabel(task)}` : ''}`; $('#edit-error').textContent = ''; $('#edit-dialog').showModal(); }
 let editTimer, editSequence = 0, titleTimer, titleSequence=0;
 function drawEditReminders(){
   const list=$('#edit-reminders-list');list.replaceChildren();
@@ -296,17 +317,35 @@ $('#edit-schedule').addEventListener('input', () => {
   editTimer = setTimeout(async () => { if (!$('#edit-schedule').value.trim()) { $('#edit-preview').textContent = 'Текущее расписание сохранится.'; return; } try { const result = await api('/parse', { method: 'POST', body: { source: `Task ${$('#edit-schedule').value}`, ...settings, timezone: editTask.due?.timezone || settings.timezone } }); if (sequence === editSequence) $('#edit-preview').textContent = previewText(result); } catch (e) { if (sequence === editSequence) $('#edit-preview').textContent = e.message; } }, 250);
 });
 async function saveEditedTask(event) {
-  event.preventDefault(); const button = event.submitter || event.currentTarget; button.disabled = true;
+  event.preventDefault();
+  if ($('#edit-save').disabled) return;
+  const button = event.submitter || event.currentTarget;
+  const complete = button.id === 'edit-complete';
   const finishRecurrence=button.id==='edit-finish-repeat-button';
-  if(finishRecurrence && ($('#edit-parent').value || null)!==(editTask.parentId || null)){ $('#edit-error').textContent='Сначала сохраните изменение родительской задачи.'; button.disabled=false;return; }
-  const body = { finishRecurrence, title: $('#edit-title').value.trim(), description: $('#edit-description').value, revision: editTask.revision, parseTitle:$('#edit-title').value.trim()!==editTask.title, timezone:editTask.due?.timezone || settings.timezone, language:settings.language, clearSchedule: $('#edit-clear').checked, ...projectUI.placement('edit') };
+  if((complete || finishRecurrence) && ($('#edit-parent').value || null)!==(editTask.parentId || null)){ $('#edit-error').textContent='Сначала сохраните изменение родительской задачи.'; return; }
+  const body = { complete, finishRecurrence, title: $('#edit-title').value.trim(), description: $('#edit-description').value, revision: editTask.revision, parseTitle:$('#edit-title').value.trim()!==editTask.title, timezone:editTask.due?.timezone || settings.timezone, language:settings.language, clearSchedule: $('#edit-clear').checked, ...projectUI.placement('edit') };
   const expression = $('#edit-schedule').value.trim();
   if (expression && !body.clearSchedule) { body.source = `Task ${expression}`; Object.assign(body, settings, { timezone: editTask.due?.timezone || settings.timezone }); }
-  try { const result = await api(`/tasks/${editTask.id}`, { method: 'PATCH', body }); editTask = result.task; if(!finishRecurrence) await taskDetails.saveParent(editTask, editTask.parentId); $('#edit-dialog').close(); await load(); if(finishRecurrence) { const finished=editTask; notify('Повторение завершено',async()=>{await api(`/tasks/${finished.id}/undo`,{method:'POST',body:{revision:finished.revision}});await load();}); } else notify('Изменения сохранены'); }
-  catch (e) { $('#edit-error').textContent = e.message; } finally { button.disabled = false; }
+  const actions = [$('#edit-save'), $('#edit-complete'), $('#edit-finish-repeat-button')];
+  actions.forEach(action => action.disabled = true);
+  try {
+    const { task } = await api(`/tasks/${editTask.id}`, { method: 'PATCH', body });
+    editTask = task;
+    if (!complete && !finishRecurrence) await taskDetails.saveParent(task, task.parentId);
+    $('#edit-dialog').close();
+    await load();
+    if (complete || finishRecurrence) notifyCompletion(task, finishRecurrence);
+    else notify('Изменения сохранены');
+  } catch (e) {
+    $('#edit-error').textContent = e.message;
+  } finally {
+    actions.forEach(action => action.disabled = false);
+  }
 }
 $('#edit-form').addEventListener('submit',saveEditedTask);
-$('#edit-finish-repeat-button').addEventListener('click',event=>{if($('#edit-form').reportValidity())saveEditedTask(event);});
+for (const button of [$('#edit-complete'), $('#edit-finish-repeat-button')]) {
+  button.addEventListener('click', event => { if ($('#edit-form').reportValidity()) saveEditedTask(event); });
+}
 initSettingsNavigation();
 const updatesUI=initUpdates({api});
 document.querySelectorAll('[data-close]').forEach(el => el.addEventListener('click', () => document.getElementById(el.dataset.close).close()));

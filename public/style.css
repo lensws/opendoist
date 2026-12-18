@@ -366,6 +366,27 @@ video.attachment-media,audio.attachment-media{width:100%}
 .update-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}#settings-updates a{text-decoration:underline;color:var(--accent-ink)}#settings-open.has-update::after{content:'';width:7px;height:7px;border-radius:50%;background:var(--accent);margin-left:auto}
 
 .search-task{display:flex;align-items:center;border-bottom:1px solid var(--line)}
-.search-task .search-result{flex:1;min-width:0;border-bottom:0}
+.search-task-main{flex:1;min-width:0;padding:7px 0}
+.search-task .search-result{padding:4px 12px;border:0}
+.search-task .task-check{margin:12px 0 0 4px;align-self:flex-start;position:relative}
+.search-task .task-check::after{content:"";position:absolute;inset:-9px}
+.search-task:hover{background:var(--accent-soft)}
+.search-task button.search-result:hover{background:transparent}
+.search-path{padding:0 12px;color:var(--muted);font-size:13px}
+.search-path button{background:none;border:0;padding:3px 0;font:inherit;color:inherit;text-align:left;overflow-wrap:anywhere;max-width:100%;text-decoration:underline;text-underline-offset:3px}
+.search-path button:hover{color:var(--accent-ink)}
 .search-task .icon-button{flex:none;width:40px;height:40px}
 #task-list .task.search-target{background:var(--accent-soft);box-shadow:inset 3px 0 var(--accent);border-radius:6px}
+
+#edit-complete{margin-right:auto;background:#237947;color:white}
+#edit-complete:hover{background:#196138}
+#edit-form>.dialog-actions{flex-wrap:wrap}
+@media(max-width:540px){
+  #edit-complete{width:100%}
+  #edit-save span{display:none}
+  .search-path button{padding:7px 0}
+}
+@media(prefers-reduced-motion:no-preference){
+  .task.search-target{animation:search-pulse .7s ease-in-out 2}
+  @keyframes search-pulse{50%{background:color-mix(in srgb,var(--accent) 25%,var(--surface))}}
+}

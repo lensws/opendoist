@@ -244,8 +244,11 @@ export function createApp({ password, database = './data/opendoist.sqlite', publ
           const placement = store.placement(body.projectId === undefined ? previous.projectId ?? null : body.projectId, body.sectionId === undefined ? previous.sectionId ?? null : body.sectionId);
           const next = { ...previous, ...placement, ...(schedule || {}), deadline: schedule?.deadline ?? previous.deadline, description:body.description === undefined ? previous.description || '' : description(body.description), title };
           if (body.clearSchedule === true) { next.due = null; next.recurrence = null; next.status = 'unscheduled'; }
+          // Record the detached task in the undo snapshot when moving it during completion.
+          if (next.projectId !== (previous.projectId ?? null) || next.sectionId !== (previous.sectionId ?? null)) next.parentId = null;
           if (body.finishRecurrence === true) return store.completeSnapshot(next, true);
-          return withDefaultReminder(next, notifications.config(), previous);
+          const edited = withDefaultReminder(next, notifications.config(), previous);
+          return body.complete === true ? store.completeSnapshot(edited) : edited;
         });
         return send(200, { task });
       }

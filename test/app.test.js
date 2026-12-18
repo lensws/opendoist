@@ -606,3 +606,44 @@ test('update endpoints require login, reject cross-site mutations and never inst
  assert.equal((await app.request('/api/updates/install',{tag:'v0.3.0'})).response.status,409);
  assert.equal((await app.request('/api/updates',{autoCheck:true},'PATCH')).data.autoCheck,true);
 });
+
+test('editor completion records edits, advances only one occurrence and supports undo', async t => {
+  const app = await start();
+  t.after(() => app.close());
+  await app.login();
+  for (const source of ['Полив', 'Полив каждый день в 9']) {
+    const { task } = (await app.request('/api/tasks', { source, timezone:'Europe/Moscow' })).data;
+    const url = `/api/tasks/${task.id}`;
+    const body = { revision: task.revision, title:'Полив цветов', description:'На балконе', complete:true };
+    const done = (await app.request(url, body, 'PATCH')).data.task;
+    assert.equal(Boolean(done.completedAt), !task.recurrence);
+    if (task.recurrence) assert.ok(done.due.date > task.due.date);
+    assert.equal((await app.request(url, body, 'PATCH')).response.status, 409);
+    const { history } = (await app.request('/api/history')).data;
+    assert.equal(history.length, 1);
+    assert.equal(history[0].task.title, body.title);
+    const restored = (await app.request(url + '/undo', { revision:done.revision })).data.task;
+    assert.deepEqual(restored.due, task.due);
+    assert.equal(restored.description, body.description);
+    assert.equal(restored.completedAt, null);
+  }
+});
+
+test('undo after moving and completing a subtask keeps it in its new section without the old parent', async t => {
+  const app = await start();
+  t.after(() => app.close());
+  await app.login();
+  const fields = { name:'Работа', iconType:'color', color:'#3478cb' };
+  const projectId = (await app.request('/api/projects', fields)).data.entity.id;
+  const sectionId = (await app.request('/api/sections', { ...fields, name:'Планы', projectId })).data.entity.id;
+  const parentId = (await app.request('/api/tasks', { source:'Parent', projectId })).data.task.id;
+  const child = (await app.request('/api/tasks', { source:'Child', projectId })).data.task;
+  const url = '/api/tasks/' + child.id;
+  const previous = (await app.request('/api/tasks')).data.tasks;
+  const nested = (await app.request(url + '/move', { previous, parentId })).data.task;
+  assert.equal(nested.parentId, parentId);
+  const done = (await app.request(url, { revision:nested.revision, title:child.title, projectId, sectionId, complete:true }, 'PATCH')).data.task;
+  const restored = (await app.request(url + '/undo', { revision:done.revision })).data.task;
+  assert.equal(restored.sectionId, sectionId);
+  assert.equal(restored.parentId, null);
+});
