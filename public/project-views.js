@@ -41,14 +41,14 @@ export function initProjectViews({ api, reload, redraw, today, getTimezone, getC
   }));
   document.querySelectorAll('[data-grouping]').forEach(button=>button.addEventListener('click',()=>{if(saving || grouping===button.dataset.grouping)return;grouping=button.dataset.grouping;changeView();}));
   scale.addEventListener('change', () => changeView());
-  function configure(project, view, preferences = {}) {
+  function configure(project, view, preferences = {}, revealTask = false) {
     const builtIn = ['inbox', 'today', 'upcoming'].includes(view) ? view : null;
     if (project?.id !== currentProject?.id || builtIn !== currentView) anchor = today();
     currentProject = project; currentView = builtIn;
     if (builtIn === 'today') anchor = today();
     controls.hidden = !project && !builtIn; host.hidden = true; host.replaceChildren();
     const preference = project?.view || preferences[builtIn];
-    const mode = preference?.layout || 'list';
+    const mode = revealTask ? 'list' : preference?.layout || 'list';
     selectedLayout = mode;
     grouping=preference?.grouping || 'chronology';
     document.querySelector('#task-grouping').hidden=!['today','upcoming'].includes(builtIn) || mode==='calendar';

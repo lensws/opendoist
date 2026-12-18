@@ -38,7 +38,22 @@ const taskInput = initTaskInput({ getProjects: () => projects, chooseProject: id
 const projectViews = initProjectViews({ api, reload:load, redraw:render, today:() => today(), getTimezone:() => settings.timezone, getCategories:()=>({projects,sections}), makeTaskRow, addTask:addInView, editTask:openEdit, completeTask, notify });
 initTransfer({ api, reload: load, notify });
 const { openReminders } = initNotifications({ api, reload: load, getSettings: () => settings, notify, onTaskChange:task=>{if(editTask?.id===task.id){editTask=task;drawEditReminders();}} });
-const globalSearch = initGlobalSearch({api,openTask:id=>{const task=tasks.find(t=>t.id===id);if(task)openEdit(task);else notify('Задача больше не доступна');},openNote:id=>notesUI.open(id),selectView:selectSearchView});
+const globalSearch = initGlobalSearch({api,locateTask,openTask:id=>{const task=tasks.find(t=>t.id===id);if(task)openEdit(task);else notify('Задача больше не доступна');},openNote:id=>notesUI.open(id),selectView:selectSearchView});
+function locateTask(id) {
+  const task = tasks.find(item => item.id === id && !item.completedAt);
+  if (!task) return notify('Задача больше не доступна');
+  mobileNavigation.close(false);
+  $('#search').value = '';
+  view = task.projectId ? `project:${task.projectId}` : 'inbox';
+  render({ revealTask: true });
+  const row = $('#task-list').querySelector(`[data-task-id="${CSS.escape(id)}"]`);
+  if (!row) return notify('Не удалось найти задачу в списке');
+  row.tabIndex = -1;
+  row.focus({ preventScroll: true });
+  row.scrollIntoView({ block: 'center', inline: 'nearest' });
+  row.classList.add('search-target');
+  setTimeout(() => row.classList.remove('search-target'), 3000);
+}
 function selectSearchView(next) { mobileNavigation.close(); $('#search').value=''; view=next; render(); }
 function node(tag, className, text) { const el = document.createElement(tag); if (className) el.className = className; if (text !== undefined) el.textContent = text; return el; }
 const todayCache = new Map();
@@ -90,7 +105,7 @@ function meta(task) {
 }
 function formattedTitle(text) { const el = node('div', 'task-title markdown'); el.innerHTML = markdown(text); return el; }
 function actionButton(label, symbol, handler, className = '') { const button = node('button', `icon-button ${className}`, symbol); button.type = 'button'; button.title = label; button.setAttribute('aria-label', label); button.addEventListener('click', handler); return button; }
-function render() {
+function render({ revealTask = false } = {}) {
   todayCache.clear();
   $('#page-error').textContent = '';
   const entity = view.startsWith('project:') ? projects.find(p => p.id === view.slice(8)) : view.startsWith('section:') ? sections.find(s => s.id === view.slice(8)) : null;
@@ -105,7 +120,7 @@ function render() {
     syncComposer();globalSearch.show($('#search').value.trim());return;
   }
   globalSearch.hide();
-  const layout = projectViews.configure(view.startsWith('project:') ? entity : null, view, settings.views);
+  const layout = projectViews.configure(view.startsWith('project:') ? entity : null, view, settings.views, revealTask);
   $('#task-list').hidden = layout !== 'list' || view === 'notes';
   $('.list-toolbar').hidden = view === 'notes';
   $('.page-footer').hidden = view === 'notes';

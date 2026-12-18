@@ -1,5 +1,5 @@
 import { markdown } from './markdown.js';
-export function initGlobalSearch({api,openTask,openNote,selectView}) {
+export function initGlobalSearch({api,locateTask,openTask,openNote,selectView}) {
   const host=document.querySelector('#global-search'), status=document.querySelector('#search-status'), list=document.querySelector('#search-results');
   let sequence=0,timer;
   const labels={tasks:'Задачи',completed:'Выполненные задачи',projects:'Проекты',sections:'Разделы',notes:'Заметки',history:'История выполнений'};
@@ -18,7 +18,8 @@ export function initGlobalSearch({api,openTask,openNote,selectView}) {
             const row=document.createElement(kind==='history'?'article':'button');row.className='search-result';
             if(kind!=='history'){
               row.type='button';row.addEventListener('click',()=>{
-                if(kind==='notes')openNote(item.id);
+                if(kind==='tasks')locateTask(item.id);
+                else if(kind==='notes')openNote(item.id);
                 else if(kind==='projects'||kind==='sections')selectView(`${kind==='projects'?'project':'section'}:${item.id}`);
                 else openTask(item.id);
               });
@@ -26,7 +27,20 @@ export function initGlobalSearch({api,openTask,openNote,selectView}) {
             const title=document.createElement('span');if(['tasks','completed','history'].includes(kind)){title.className='markdown';title.innerHTML=markdown(item.title);title.querySelectorAll('a').forEach(a=>a.replaceWith(...a.childNodes));}else title.textContent=item.title;row.append(title);
             const context=[item.context,item.completedAt?`Выполнено ${new Date(item.completedAt).toLocaleString('ru')}`:''].filter(Boolean).join(' · ');
             if(context){const small=document.createElement('small');small.textContent=context;row.append(small);}
-            list.append(row);
+            if(kind==='tasks'){
+              const result=document.createElement('div');
+              result.className='search-task';
+              row.title='Перейти к задаче в списке';
+              const edit=document.createElement('button');
+              edit.type='button';
+              edit.className='icon-button';
+              edit.title='Редактировать задачу';
+              edit.setAttribute('aria-label',`Редактировать задачу: ${title.textContent}`);
+              edit.textContent='✎';
+              edit.addEventListener('click',()=>openTask(item.id));
+              result.append(row,edit);
+              list.append(result);
+            }else list.append(row);
           }
           if(group.total>group.items.length){const more=document.createElement('p');more.className='muted small';more.textContent='Показаны первые 50 результатов. Уточните запрос.';list.append(more);}
         }
