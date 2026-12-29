@@ -1,6 +1,6 @@
 {
   "name": "opendoist-schedule",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "description": "Self-hosted task manager with Russian and English natural-language scheduling",
   "type": "module",
   "exports": "./src/index.js",
