@@ -382,7 +382,9 @@ video.attachment-media,audio.attachment-media{width:100%}
 #edit-complete:hover{background:#196138}
 #edit-form>.dialog-actions{flex-wrap:wrap}
 @media(max-width:540px){
-  #edit-complete{width:100%}
+  #edit-form>.dialog-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  #edit-form>.dialog-actions>button{min-height:44px;padding-inline:8px;white-space:normal;overflow-wrap:anywhere}
+  #edit-complete{grid-column:1/-1;margin-right:0}
   #edit-save span{display:none}
   .search-path button{padding:7px 0}
 }
